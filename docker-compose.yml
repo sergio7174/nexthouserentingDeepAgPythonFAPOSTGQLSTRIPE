@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rentahouse-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-houserenting}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-houserenting}
+      POSTGRES_DB: ${POSTGRES_DB:-houserenting}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-houserenting} -d ${POSTGRES_DB:-houserenting}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend-pg-python
+      dockerfile: Dockerfile
+    container_name: rentahouse-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: ./backend-pg-python/.env
+        required: false
+    environment:
+      APP_ENV: production
+      PORT: "8000"
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-houserenting}:${POSTGRES_PASSWORD:-houserenting}@postgres:5432/${POSTGRES_DB:-houserenting}
+      CLIENT_URL: http://localhost:3000
+      FRONTEND_URL: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    volumes:
+      - fastapi_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    container_name: rentahouse-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  fastapi_uploads:

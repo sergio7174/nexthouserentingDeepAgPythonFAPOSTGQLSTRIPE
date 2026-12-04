@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+pydantic
+sqlalchemy
+psycopg[binary]
+bcrypt
+PyJWT
+stripe
+langchain-core
+langchain-openai
+langgraph
