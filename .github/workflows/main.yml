@@ -1,0 +1,72 @@
+name: CI/CD - HouseRenting
+
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+env:
+  POSTGRES_USER: houserenting
+  POSTGRES_PASSWORD: houserenting
+  POSTGRES_DB: houserenting
+  DATABASE_URL: postgresql+psycopg://houserenting:houserenting@postgres:5432/houserenting
+  NEXT_PUBLIC_API_URL: http://localhost:8000
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate docker-compose configuration
+        run: docker compose config
+
+      - name: Build backend and frontend images
+        run: docker compose build --parallel backend frontend
+
+      - name: Start Postgres and Backend
+        run: docker compose up -d --wait postgres backend
+
+      - name: Verify backend health and PostgreSQL connection
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health; then
+              echo ""
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs backend
+          exit 1
+
+      - name: Build and start Frontend
+        run: docker compose up -d --wait frontend
+
+      - name: Verify frontend responds
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:3000 > /dev/null; then
+              echo "Frontend is reachable on :3000"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs frontend
+          exit 1
+
+      - name: Collect logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --tail=100 postgres backend frontend
+
+      - name: Tear down containers and volumes
+        if: always()
+        run: docker compose down -v --remove-orphans
